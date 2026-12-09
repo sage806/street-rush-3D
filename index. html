@@ -1,0 +1,969 @@
+﻿
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>STREET RUSH 3D</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;overflow:hidden;background:#111827;color:white;font-family:Arial}
+canvas{display:block}
+#hud{position:fixed;top:12px;left:12px;right:12px;display:flex;justify-content:space-between;gap:6px;z-index:3;pointer-events:none}
+.stat{background:#101827dd;border:1px solid #ffffff35;border-radius:12px;padding:8px 12px;text-align:center;font-size:11px;min-width:65px}
+.stat b{display:block;color:#ffe45c;font-size:18px;margin-top:3px}
+#area{position:fixed;top:82px;left:50%;transform:translateX(-50%);background:#101827dd;border:1px solid #ffffff40;padding:8px 16px;border-radius:20px;z-index:3;font-size:12px;font-weight:bold;white-space:nowrap}
+#word{position:fixed;top:122px;left:50%;transform:translateX(-50%);background:#101827dd;padding:7px 13px;border-radius:12px;z-index:3;font-size:12px}
+#word b{color:#ffe45c;letter-spacing:5px;font-size:17px}
+#message{position:fixed;top:43%;left:50%;transform:translate(-50%,-50%);font-size:23px;font-weight:bold;text-shadow:0 3px 8px black;z-index:4;text-align:center;pointer-events:none}
+#powers{position:fixed;bottom:48px;left:0;right:0;text-align:center;color:#7df9ff;font-weight:bold;font-size:13px;z-index:3;pointer-events:none}
+#buttons{position:fixed;right:12px;top:170px;display:flex;flex-direction:column;gap:7px;z-index:4}
+button{border:0;border-radius:11px;padding:11px 15px;background:#ffca28;color:#111;font-weight:bold;cursor:pointer}
+button:active{transform:scale(.96)}
+.dark{background:#172b43;color:white;border:1px solid #ffffff40}
+#bottom{position:fixed;bottom:14px;left:0;right:0;text-align:center;font-size:12px;text-shadow:0 2px 5px black;pointer-events:none;z-index:3}
+#overlay{position:fixed;inset:0;background:#07111de8;z-index:10;display:flex;align-items:center;justify-content:center;padding:15px}
+.panel{width:min(560px,96vw);max-height:92vh;overflow:auto;text-align:center;background:linear-gradient(145deg,#203c5d,#101827);border:1px solid #ffffff45;border-radius:22px;padding:20px;box-shadow:0 15px 50px #0009}
+.panel h1{color:#ffe45c;font-size:30px;margin:0 0 8px}
+.panel p{color:#d9e6f5;font-size:13px;line-height:1.5}
+.shop{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:13px 0}
+.item{background:linear-gradient(145deg,#ffffff19,#ffffff08);border:1px solid #ffffff30;border-radius:14px;padding:10px;overflow:hidden}
+.item.selected{border:2px solid #ffe45c;background:#ffe45c13}
+.item-art{height:90px;background:linear-gradient(145deg,#10243b,#263e58);border-radius:10px;display:flex;align-items:center;justify-content:center;margin-bottom:8px}
+.item-art svg{width:100%;height:100%;max-width:190px}
+.item strong{display:block;font-size:14px;margin:5px}
+.item .desc{font-size:11px;color:#d6e5f5;min-height:32px;margin:5px 0}
+.item small{color:#ffe45c;font-weight:bold}
+.item button{width:100%;margin-top:8px;padding:9px 5px;font-size:11px}
+.section-title{color:#ffe45c;margin:18px 0 5px;font-size:17px}
+.perk{display:inline-block;background:#0b1728;border:1px solid #ffffff20;padding:4px 7px;border-radius:8px;color:#80edff;font-size:10px;margin:3px}
+.shop-note{font-size:11px;color:#a9c4df}
+@media(max-width:500px){
+ .stat{min-width:55px;padding:7px 5px;font-size:9px}
+ .stat b{font-size:15px}
+ .panel{padding:14px}
+ .item-art{height:75px}
+ .item{padding:8px}
+}
+</style>
+</head>
+<body>
+
+<div id="hud">
+ <div class="stat">SCORE<b id="score">0</b></div>
+ <div class="stat">COINS<b id="coins">0</b></div>
+ <div class="stat">LEVEL<b id="level">1</b></div>
+ <div class="stat">SPEED<b id="speed">0</b></div>
+</div>
+<div id="area">DOWNTOWN CITY</div>
+<div id="word">WORD HUNT: <b id="letters">_ _ _ _ _</b></div>
+<div id="buttons">
+ <button class="dark" onclick="pauseGame()">Ⅱ PAUSE</button>
+ <button class="dark" onclick="openShop()">🛹 SHOP</button>
+</div>
+<div id="message"></div>
+<div id="powers"></div>
+<div id="bottom">← → CHANGE LANES | ↑ JUMP | ↓ SLIDE</div>
+<div id="overlay"><div class="panel" id="panel"></div></div>
+
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+
+/* WORLD */
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x83c9ed);
+scene.fog=new THREE.Fog(0x83c9ed,45,145);
+
+const camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.1,250);
+camera.position.set(0,6.2,12);
+camera.lookAt(0,1,-7);
+
+const renderer=new THREE.WebGLRenderer({antialias:false,powerPreference:"low-power"});
+renderer.setSize(innerWidth,innerHeight);
+renderer.setPixelRatio(1);
+document.body.prepend(renderer.domElement);
+
+scene.add(new THREE.HemisphereLight(0xffffff,0x647080,2));
+const sun=new THREE.DirectionalLight(0xffffff,1.3);
+sun.position.set(-5,12,8);
+scene.add(sun);
+
+const material=c=>new THREE.MeshStandardMaterial({color:c,roughness:.85});
+const road=new THREE.Mesh(new THREE.PlaneGeometry(12,250),material(0x292f3b));
+road.rotation.x=-Math.PI/2;
+road.position.set(0,-.13,-100);
+scene.add(road);
+
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(180,270),material(0x679768));
+ground.rotation.x=-Math.PI/2;
+ground.position.set(0,-.22,-100);
+scene.add(ground);
+
+const dashes=[];
+for(let z=-200;z<20;z+=12){
+ for(let x of [-2,2]){
+  const d=new THREE.Mesh(new THREE.BoxGeometry(.09,.025,5),material(0xffffff));
+  d.position.set(x,-.055,z);
+  scene.add(d);
+  dashes.push(d);
+ }
+}
+
+/* PLAYER */
+const player=new THREE.Group();
+scene.add(player);
+
+const skin=material(0x89563b),hood=material(0x111820);
+const pants=material(0x202b3c),shoe=material(0xe9e9e9);
+
+function cube(parent,w,h,d,mat,x,y,z){
+ const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);
+ m.position.set(x,y,z);
+ parent.add(m);
+ return m;
+}
+
+cube(player,.72,.85,.42,hood,0,1.55,0);
+const head=new THREE.Mesh(new THREE.SphereGeometry(.3,10,8),skin);
+head.position.set(0,2.28,0);
+player.add(head);
+cube(player,.67,.18,.45,hood,0,2.51,0);
+
+const arms=[],legs=[];
+for(const s of [-1,1]){
+ arms.push(cube(player,.2,.72,.22,hood,s*.48,1.55,0));
+ legs.push(cube(player,.22,.72,.25,pants,s*.22,.94,0));
+ cube(player,.3,.17,.42,shoe,s*.22,.51,-.08);
+}
+
+const board=cube(player,1.05,.12,2.05,material(0xe33b30),0,.23,0);
+for(const s of [-1,1]){
+ for(const x of [-.43,.43]){
+  const w=new THREE.Mesh(new THREE.CylinderGeometry(.16,.16,.13,10),material(0xffc52e));
+  w.rotation.z=Math.PI/2;
+  w.position.set(x,.08,s*.68);
+  player.add(w);
+ }
+}
+player.position.set(0,0,3.5);
+
+/* WORLD OBJECTS */
+const world=[],obstacles=[],coinObjects=[],powerObjects=[];
+function addWorld(obj){scene.add(obj);world.push(obj);return obj}
+function addScenery(obj){obj.userData.scenery=true;return addWorld(obj)}
+
+/* LOCATIONS */
+const zones=[
+ {name:"DOWNTOWN CITY",sky:0x83c9ed,fog:0x83c9ed,ground:0x679768,road:0x292f3b,building:0x536b80},
+ {name:"SUNSET BEACH",sky:0xf5a56d,fog:0xf5a56d,ground:0xd8bb79,road:0x77716a,building:0xe7c49b},
+ {name:"NEON DISTRICT",sky:0x171b43,fog:0x24214c,ground:0x272b40,road:0x171923,building:0x34365c},
+ {name:"MOUNTAIN HIGHWAY",sky:0x9bb8d5,fog:0x9bb8d5,ground:0x587d52,road:0x343a40,building:0x617a69}
+];
+let currentZone=-1;
+
+function scenery(z,zoneIndex){
+ const cfg=zones[zoneIndex];
+ for(const side of [-1,1]){
+  const x=side*(9+Math.random()*5),h=5+Math.random()*13,w=3+Math.random()*3;
+  const b=new THREE.Mesh(new THREE.BoxGeometry(w,h,5),material(cfg.building));
+  b.position.set(x,h/2-.15,z);
+  addScenery(b);
+
+  if(zoneIndex===0||zoneIndex===2){
+   for(let y=1.5;y<h-1;y+=2.5){
+    const win=new THREE.Mesh(new THREE.BoxGeometry(.6,.8,.05),material(zoneIndex===2?0x39d9ff:0xa5dced));
+    win.position.set(x,y,z+2.53);
+    addScenery(win);
+   }
+  }
+
+  if(zoneIndex===1||zoneIndex===3){
+   const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.13,.2,3.5,6),material(zoneIndex===1?0x80502d:0x64442e));
+   trunk.position.set(side*7,1.65,z);
+   addScenery(trunk);
+
+   for(let a=0;a<6;a++){
+    const leaf=new THREE.Mesh(new THREE.ConeGeometry(.2,2.5,5),material(zoneIndex===1?0x188348:0x326b37));
+    leaf.position.set(side*7+Math.cos(a)*.9,3.3,z+Math.sin(a)*.9);
+    leaf.rotation.z=Math.cos(a)*.9;
+    addScenery(leaf);
+   }
+  }
+ }
+}
+
+function showMessage(t){
+ const el=document.getElementById("message");
+ el.textContent=t;
+ clearTimeout(showMessage.timer);
+ showMessage.timer=setTimeout(()=>el.textContent="",1800);
+}
+
+function changeZone(index){
+ if(currentZone===index)return;
+ currentZone=index;
+ const z=zones[index];
+ scene.background.setHex(z.sky);
+ scene.fog.color.setHex(z.fog);
+ road.material=material(z.road);
+ ground.material=material(z.ground);
+ document.getElementById("area").textContent=z.name;
+ showMessage("ENTERING "+z.name+"!");
+}
+
+/* WORD HUNT */
+const wordList=["SKATE","BOARD","SPEED","RUSH","TRICK","STREET","FLIP","GRIND","RIDE","LEGEND"];
+let letters="SKATE".split(""),wordIndex=0;
+
+function nextLetter(){return letters[wordIndex]}
+
+function chooseNewWord(){
+ const currentWord=letters.join("");
+ const choices=wordList.filter(w=>w!==currentWord);
+ letters=choices[Math.floor(Math.random()*choices.length)].split("");
+ wordIndex=0;
+ updateLetterPowerups();
+ updateHUD();
+}
+
+function updateLetterPowerups(){
+ for(const p of powerObjects){
+  if(p.type!=="letter"||!p.letterData)continue;
+  const {ctx,texture}=p.letterData;
+  ctx.clearRect(0,0,128,128);
+  ctx.fillStyle="#ffcf28";
+  ctx.beginPath();
+  ctx.arc(64,64,58,0,7);
+  ctx.fill();
+  ctx.fillStyle="#15243a";
+  ctx.font="bold 76px Arial";
+  ctx.textAlign="center";
+  ctx.textBaseline="middle";
+  ctx.fillText(nextLetter(),64,67);
+  texture.needsUpdate=true;
+ }
+}
+
+/* OBSTACLES */
+function addObstacle(type,l,z){
+ const g=new THREE.Group();
+ g.position.set(l*4,0,z);
+
+ if(type==="bus"||type==="truck"){
+  const col=type==="bus"?0xc72e32:0x2864b5;
+  cube(g,2.7,1.8,4.2,material(col),0,1,0);
+  cube(g,2.3,.65,.05,material(0x9bdced),0,1.45,2.12);
+  cube(g,2.3,.65,.05,material(0x9bdced),0,1.45,-2.12);
+  for(let x of [-1,1])for(let zz of [-1.4,1.4]){
+   const w=new THREE.Mesh(new THREE.CylinderGeometry(.36,.36,.2,10),material(0x111111));
+   w.rotation.z=Math.PI/2;
+   w.position.set(x*1.35,.4,zz);
+   g.add(w);
+  }
+ }else if(type==="car"){
+  cube(g,2.1,.85,3.5,material(0x2789d9),0,.75,0);
+  cube(g,1.65,.65,1.65,material(0x9bdced),0,1.35,-.05);
+  for(let x of [-1,1])for(let zz of [-1.1,1.1]){
+   const w=new THREE.Mesh(new THREE.CylinderGeometry(.3,.3,.18,10),material(0x111111));
+   w.rotation.z=Math.PI/2;
+   w.position.set(x*1.05,.35,zz);
+   g.add(w);
+  }
+ }else if(type==="cone"){
+  const c=new THREE.Mesh(new THREE.ConeGeometry(.65,1.6,8),material(0xff7024));
+  c.position.y=.8;
+  g.add(c);
+  cube(g,1,.15,1,material(0xffb12b),0,.08,0);
+ }else if(type==="barrier"){
+  cube(g,2.6,1.1,.45,material(0xffb72e),0,.65,0);
+ }else if(type==="gate"){
+  cube(g,2.8,3.5,.4,material(0x7e8793),0,1.75,0);
+  cube(g,3.2,.3,.55,material(0xffd52e),0,3.6,0);
+ }else if(type==="tank"){
+  cube(g,2.8,1.5,4,material(0x526b43),0,.9,0);
+  cube(g,1.4,.8,1.6,material(0x43583a),0,2,0);
+  cube(g,.25,.2,2.5,material(0x384b31),0,2.1,-1.4);
+ }else{
+  const ramp=new THREE.Mesh(new THREE.BoxGeometry(2.6,.6,2.7),material(0x268bd2));
+  ramp.position.y=.25;
+  ramp.rotation.x=-.18;
+  g.add(ramp);
+ }
+
+ addWorld(g);
+ obstacles.push({g,type,hit:false});
+}
+
+/* POWER-UP ICON DRAWINGS */
+function makePowerIcon(type){
+ const canvas=document.createElement("canvas");
+ canvas.width=256;
+ canvas.height=256;
+ const ctx=canvas.getContext("2d");
+
+ ctx.clearRect(0,0,256,256);
+ ctx.save();
+ ctx.lineJoin="round";
+ ctx.lineCap="round";
+
+ if(type==="superjump"){
+  // One large, bold upward arrow only.
+  // Layered edges and gradients make it look thick and glossy.
+  const arrow=()=>{
+   ctx.beginPath();
+   ctx.moveTo(128,13);
+   ctx.lineTo(25,112);
+   ctx.lineTo(76,112);
+   ctx.lineTo(76,239);
+   ctx.lineTo(180,239);
+   ctx.lineTo(180,112);
+   ctx.lineTo(231,112);
+   ctx.closePath();
+  };
+
+  ctx.shadowColor="#7d35ff";
+  ctx.shadowBlur=28;
+  arrow();
+  ctx.fillStyle="#311078";
+  ctx.fill();
+  ctx.shadowBlur=0;
+
+  ctx.lineWidth=13;
+  ctx.strokeStyle="#21054f";
+  arrow();
+  ctx.stroke();
+
+  const grad=ctx.createLinearGradient(0,20,0,240);
+  grad.addColorStop(0,"#ffffff");
+  grad.addColorStop(.18,"#bffaff");
+  grad.addColorStop(.48,"#38eaff");
+  grad.addColorStop(.78,"#168cff");
+  grad.addColorStop(1,"#4a35ff");
+  arrow();
+  ctx.fillStyle=grad;
+  ctx.fill();
+
+  ctx.lineWidth=5;
+  ctx.strokeStyle="#eaffff";
+  ctx.stroke();
+
+  // Bright shine on the arrow head.
+  ctx.beginPath();
+  ctx.moveTo(128,32);
+  ctx.lineTo(54,104);
+  ctx.lineTo(83,104);
+  ctx.lineTo(128,59);
+  ctx.lineTo(173,104);
+  ctx.lineTo(202,104);
+  ctx.closePath();
+  const shine=ctx.createLinearGradient(0,30,0,110);
+  shine.addColorStop(0,"#ffffff");
+  shine.addColorStop(1,"#7df8ff");
+  ctx.fillStyle=shine;
+  ctx.globalAlpha=.75;
+  ctx.fill();
+  ctx.globalAlpha=1;
+
+ }else if(type==="speed"){
+  // Thick golden lightning bolt.
+  ctx.shadowColor="#ffb000";
+  ctx.shadowBlur=28;
+
+  ctx.beginPath();
+  ctx.moveTo(148,8);
+  ctx.lineTo(45,139);
+  ctx.lineTo(108,139);
+  ctx.lineTo(85,248);
+  ctx.lineTo(213,93);
+  ctx.lineTo(145,93);
+  ctx.lineTo(148,8);
+  ctx.closePath();
+
+  ctx.fillStyle="#8a3c00";
+  ctx.fill();
+  ctx.lineWidth=13;
+  ctx.strokeStyle="#fff0a0";
+  ctx.stroke();
+
+  const grad=ctx.createLinearGradient(65,20,190,230);
+  grad.addColorStop(0,"#fffed0");
+  grad.addColorStop(.35,"#ffe94b");
+  grad.addColorStop(.7,"#ffad00");
+  grad.addColorStop(1,"#ff5b00");
+
+  ctx.shadowBlur=0;
+  ctx.fillStyle=grad;
+  ctx.fill();
+
+  ctx.lineWidth=5;
+  ctx.strokeStyle="#ffffff";
+  ctx.stroke();
+
+ }else if(type==="magnet"){
+  // A thick red-and-blue horseshoe magnet.
+  ctx.shadowColor="#ff4d66";
+  ctx.shadowBlur=24;
+
+  ctx.beginPath();
+  ctx.moveTo(72,36);
+  ctx.lineTo(72,137);
+  ctx.bezierCurveTo(72,218,184,218,184,137);
+  ctx.lineTo(184,36);
+  ctx.strokeStyle="#17213c";
+  ctx.lineWidth=65;
+  ctx.stroke();
+
+  const grad=ctx.createLinearGradient(45,30,210,210);
+  grad.addColorStop(0,"#ff5252");
+  grad.addColorStop(.46,"#ff303f");
+  grad.addColorStop(.5,"#319bff");
+  grad.addColorStop(1,"#0754d6");
+
+  ctx.shadowBlur=0;
+  ctx.beginPath();
+  ctx.moveTo(72,36);
+  ctx.lineTo(72,137);
+  ctx.bezierCurveTo(72,218,184,218,184,137);
+  ctx.lineTo(184,36);
+  ctx.strokeStyle=grad;
+  ctx.lineWidth=48;
+  ctx.stroke();
+
+  // Bright metal caps.
+  const cap1=ctx.createLinearGradient(38,0,105,0);
+  cap1.addColorStop(0,"#ffffff");
+  cap1.addColorStop(.35,"#ffaaaa");
+  cap1.addColorStop(1,"#d51c37");
+
+  ctx.fillStyle=cap1;
+  ctx.fillRect(42,16,60,45);
+
+  const cap2=ctx.createLinearGradient(150,0,218,0);
+  cap2.addColorStop(0,"#c4efff");
+  cap2.addColorStop(.5,"#2695ff");
+  cap2.addColorStop(1,"#073aaf");
+
+  ctx.fillStyle=cap2;
+  ctx.fillRect(154,16,60,45);
+
+  ctx.lineWidth=5;
+  ctx.strokeStyle="#ffffff";
+  ctx.strokeRect(42,16,60,45);
+  ctx.strokeRect(154,16,60,45);
+
+ }else if(type==="shield"){
+  // Bold metallic shield.
+  ctx.shadowColor="#35eaff";
+  ctx.shadowBlur=25;
+
+  ctx.beginPath();
+  ctx.moveTo(128,15);
+  ctx.lineTo(224,53);
+  ctx.lineTo(214,151);
+  ctx.quadraticCurveTo(200,211,128,244);
+  ctx.quadraticCurveTo(56,211,42,151);
+  ctx.lineTo(32,53);
+  ctx.closePath();
+
+  ctx.fillStyle="#102d66";
+  ctx.fill();
+
+  ctx.lineWidth=12;
+  ctx.strokeStyle="#eaffff";
+  ctx.stroke();
+
+  const grad=ctx.createLinearGradient(50,20,200,230);
+  grad.addColorStop(0,"#baffff");
+  grad.addColorStop(.3,"#41dfff");
+  grad.addColorStop(.65,"#1689ed");
+  grad.addColorStop(1,"#1735a8");
+
+  ctx.shadowBlur=0;
+  ctx.fillStyle=grad;
+  ctx.fill();
+
+  ctx.lineWidth=5;
+  ctx.strokeStyle="#ffffff";
+  ctx.stroke();
+
+  // Glossy highlight across the upper part.
+  ctx.beginPath();
+  ctx.moveTo(59,62);
+  ctx.lineTo(128,35);
+  ctx.lineTo(197,62);
+  ctx.lineTo(190,91);
+  ctx.lineTo(128,67);
+  ctx.lineTo(66,91);
+  ctx.closePath();
+  ctx.fillStyle="#ffffff";
+  ctx.globalAlpha=.35;
+  ctx.fill();
+  ctx.globalAlpha=1;
+ }
+
+ ctx.restore();
+
+ const texture=new THREE.CanvasTexture(canvas);
+ texture.colorSpace=THREE.SRGBColorSpace;
+ texture.needsUpdate=true;
+
+ const sprite=new THREE.Sprite(new THREE.SpriteMaterial({
+  map:texture,
+  transparent:true,
+  depthWrite:false
+ }));
+
+ sprite.scale.set(1.45,1.45,1);
+ return sprite;
+}
+
+/* COINS AND POWER-UPS */
+function addCoin(l,z){
+ const g=new THREE.Group();
+ g.position.set(l*4,1.2,z);
+
+ const gold=new THREE.MeshStandardMaterial({
+  color:0xffc928,
+  metalness:.8,
+  roughness:.22,
+  emissive:0x8a5200,
+  emissiveIntensity:.18
+ });
+
+ const face=new THREE.MeshStandardMaterial({
+  color:0xffe878,
+  metalness:.7,
+  roughness:.2
+ });
+
+ const coin=new THREE.Mesh(new THREE.CylinderGeometry(.43,.43,.14,32),gold);
+ coin.rotation.x=Math.PI/2;
+ g.add(coin);
+
+ const front=new THREE.Mesh(new THREE.CylinderGeometry(.34,.34,.025,32),face);
+ front.rotation.x=Math.PI/2;
+ front.position.z=.085;
+ g.add(front);
+
+ const starCanvas=document.createElement("canvas");
+ starCanvas.width=128;
+ starCanvas.height=128;
+ const sc=starCanvas.getContext("2d");
+ sc.beginPath();
+ for(let i=0;i<10;i++){
+  const r=i%2===0?48:22;
+  const a=-Math.PI/2+i*Math.PI/5;
+  const x=64+Math.cos(a)*r;
+  const y=64+Math.sin(a)*r;
+  if(i===0)sc.moveTo(x,y);
+  else sc.lineTo(x,y);
+ }
+ sc.closePath();
+ sc.fillStyle="#a96500";
+ sc.fill();
+
+ const starTexture=new THREE.CanvasTexture(starCanvas);
+ const star=new THREE.Sprite(new THREE.SpriteMaterial({
+  map:starTexture,
+  transparent:true,
+  depthWrite:false
+ }));
+ star.scale.set(.48,.48,1);
+ star.position.z=.12;
+ g.add(star);
+
+ addWorld(g);
+ coinObjects.push(g);
+}
+
+function addPower(l,z,type){
+ const g=new THREE.Group();
+ g.position.set(l*4,1.4,z);
+
+ let letterData=null;
+
+ if(type==="letter"){
+  const c=document.createElement("canvas");
+  c.width=128;c.height=128;
+  const ctx=c.getContext("2d");
+  const texture=new THREE.CanvasTexture(c);
+  const sp=new THREE.Sprite(new THREE.SpriteMaterial({
+   map:texture,
+   transparent:true,
+   depthWrite:false
+  }));
+  sp.scale.set(1,1,1);
+  g.add(sp);
+  letterData={canvas:c,ctx,texture};
+ }else{
+  // Each power-up now has its own large, shiny symbol.
+  // Super Jump is ONLY the thick upward arrow.
+  const icon=makePowerIcon(type);
+  g.add(icon);
+ }
+
+ addWorld(g);
+ powerObjects.push({g,type,letterData});
+
+ if(type==="letter")updateLetterPowerups();
+}
+
+function spawnSet(z){
+ const lane=Math.floor(Math.random()*3)-1;
+ const types=["cone","barrier","bus","ramp","car"];
+ addObstacle(types[Math.floor(Math.random()*types.length)],lane,z);
+
+ let coinLane;
+ do{coinLane=Math.floor(Math.random()*3)-1}while(coinLane===lane);
+ for(let i=0;i<5;i++)addCoin(coinLane,z-2-i*1.7);
+
+ if(Math.random()<.3){
+  addPower(Math.floor(Math.random()*3)-1,z-11,["speed","magnet","shield"][Math.floor(Math.random()*3)]);
+ }
+ if(Math.random()<.35)addPower(Math.floor(Math.random()*3)-1,z-16,"letter");
+
+ // Super Jump is a rarer temporary power-up.
+ if(Math.random()<.16)addPower(Math.floor(Math.random()*3)-1,z-22,"superjump");
+}
+
+/* BOARD SHOP */
+const boards=[
+ {name:"Starter",price:0,color:0xe33b30,art:"#e33b30",accent:"#ffffff",perk:"BALANCED",desc:"Your first ride. A reliable board for learning the streets."},
+ {name:"Flame",price:500,color:0xf04426,art:"#ef321f",accent:"#ffd52e",perk:"15% MORE SPEED",desc:"Built for skaters who want to fly through the city."},
+ {name:"Ocean",price:1200,color:0x1e9fd0,art:"#087fba",accent:"#8ff4ff",perk:"LONGER MAGNET",desc:"Magnet power lasts 50% longer."},
+ {name:"Neon",price:2500,color:0x9a36d6,art:"#8528d6",accent:"#4bfff1",perk:"2X BOARD COINS",desc:"Collect double coins."},
+ {name:"Gold",price:5000,color:0xffc928,art:"#d99b08",accent:"#fff2a1",perk:"FREE START SHIELD",desc:"Start every run with a shield."},
+ {name:"Galaxy",price:9000,color:0x4633a9,art:"#4023a8",accent:"#f2a5ff",perk:"EXTRA LIFE",desc:"Start every run with an extra life."}
+];
+
+let coins=Number(localStorage.srCoins||0);
+let best=Number(localStorage.srBest||0);
+let owned=JSON.parse(localStorage.srBoards||"[0]");
+let selected=Number(localStorage.srSelected||0);
+let upgrades=JSON.parse(localStorage.srUpgrades||'{"magnet":0,"speed":0,"shield":0,"double":0,"life":0}');
+
+const upgradeList=[
+ {id:"magnet",name:"Coin Magnet",price:1200,desc:"Magnet power lasts longer."},
+ {id:"speed",name:"Speed Skates",price:1500,desc:"Speed power lasts longer."},
+ {id:"shield",name:"Strong Shield",price:1800,desc:"Shield protects you from more collisions."},
+ {id:"double",name:"Double Coins",price:3000,desc:"Earn twice as many coins."},
+ {id:"life",name:"Extra Life",price:4000,desc:"Start runs with extra lives."}
+];
+
+function save(){
+ localStorage.srCoins=coins;
+ localStorage.srBoards=JSON.stringify(owned);
+ localStorage.srSelected=selected;
+ localStorage.srUpgrades=JSON.stringify(upgrades);
+}
+
+function boardSVG(b){
+ return `<svg viewBox="0 0 220 110" xmlns="http://www.w3.org/2000/svg">
+ <ellipse cx="110" cy="84" rx="82" ry="10" fill="#000" opacity=".35"/>
+ <g transform="rotate(-12 110 52)">
+ <rect x="29" y="37" width="162" height="27" rx="14" fill="#111" stroke="#cbd5e1" stroke-width="3"/>
+ <rect x="34" y="39" width="152" height="23" rx="12" fill="${b.art}"/>
+ <path d="M52 50 L80 42 L105 58 L130 42 L165 53" fill="none" stroke="${b.accent}" stroke-width="4"/>
+ <text x="110" y="56" text-anchor="middle" font-size="12" font-weight="bold" fill="#fff">${b.name.toUpperCase()}</text>
+ </g></svg>`;
+}
+
+function upgradeSVG(id){
+ const shapes={
+ magnet:`<path d="M28 20 V48 A32 32 0 0 0 92 48 V20" fill="none" stroke="#ff4fa3" stroke-width="15"/>`,
+ speed:`<path d="M65 5 L27 50 H54 L43 84 L94 35 H65 Z" fill="#16dfff" stroke="#fff" stroke-width="3"/>`,
+ shield:`<path d="M60 7 L98 21 V46 Q92 70 60 84 Q28 70 22 46 V21 Z" fill="#32d878" stroke="#fff" stroke-width="4"/>`,
+ double:`<circle cx="43" cy="46" r="25" fill="#ffb800"/><circle cx="78" cy="42" r="25" fill="#e99a00"/><text x="78" y="50" font-size="22" font-weight="bold" text-anchor="middle" fill="#fff">2X</text>`,
+ life:`<path d="M60 7 L97 21 V46 Q91 70 60 84 Q29 70 23 46 V21 Z" fill="#713bce" stroke="#fff" stroke-width="4"/><path d="M60 23 V51 M60 64 V66" stroke="#fff" stroke-width="7"/>`
+ };
+ return `<svg viewBox="0 0 120 90" xmlns="http://www.w3.org/2000/svg">${shapes[id]}</svg>`;
+}
+
+function applyBoard(){
+ board.material=material((boards[selected]||boards[0]).color);
+}
+
+function openShop(){
+ playing=false;paused=false;
+ let html=`<h1>STREET RUSH SHOP</h1>
+ <p>Your balance: <b style="color:#ffe45c">${coins.toLocaleString()} coins</b></p>
+ <div class="section-title">🛹 SPECIAL SKATEBOARDS</div>
+ <div class="shop">`;
+
+ boards.forEach((b,i)=>{
+  const have=owned.includes(i),isSelected=selected===i;
+  html+=`<div class="item ${isSelected?"selected":""}">
+   <div class="item-art">${boardSVG(b)}</div>
+   <strong>${b.name} Board</strong><span class="perk">${b.perk}</span>
+   <p class="desc">${b.desc}</p>
+   <small>${have?"UNLOCKED":b.price.toLocaleString()+" COINS"}</small>
+   <button onclick="boardAction(${i})">${isSelected?"EQUIPPED":have?"EQUIP":"BUY BOARD"}</button>
+  </div>`;
+ });
+
+ html+=`</div><div class="section-title">⚡ POWER-UP UPGRADES</div><div class="shop">`;
+ upgradeList.forEach(u=>{
+  const level=upgrades[u.id]||0,cost=u.price*(level+1);
+  html+=`<div class="item">
+   <div class="item-art">${upgradeSVG(u.id)}</div>
+   <strong>${u.name}</strong><p class="desc">${u.desc}</p>
+   <small>LEVEL ${level}/5</small><br>
+   <small>${level>=5?"MAX LEVEL":cost.toLocaleString()+" COINS"}</small>
+   <button onclick="buyUpgrade('${u.id}')" ${level>=5?"disabled":""}>${level>=5?"MAXED OUT":"UPGRADE"}</button>
+  </div>`;
+ });
+ html+=`</div><button class="dark" onclick="mainMenu()">BACK TO MENU</button>`;
+ document.getElementById("panel").innerHTML=html;
+ document.getElementById("overlay").style.display="flex";
+}
+window.openShop=openShop;
+
+window.boardAction=i=>{
+ if(owned.includes(i)){selected=i;applyBoard();save();openShop()}
+ else if(coins>=boards[i].price){coins-=boards[i].price;owned.push(i);selected=i;applyBoard();save();openShop()}
+ else showMessage("NOT ENOUGH COINS!");
+};
+
+window.buyUpgrade=id=>{
+ const u=upgradeList.find(x=>x.id===id),level=upgrades[id]||0;
+ if(level>=5){showMessage("MAX LEVEL!");return}
+ const cost=u.price*(level+1);
+ if(coins<cost){showMessage("NOT ENOUGH COINS!");return}
+ coins-=cost;upgrades[id]=level+1;save();openShop();
+};
+
+/* GAME STATE */
+let playing=false,paused=false,gameOver=false;
+let score=0,lane=0,jumpTime=0,slideTime=0;
+let jumpDuration=1.05,jumpHeight=2.8,jumpHasSuper=false;
+let speed=17,boost=0,magnet=0,shield=0,extraLife=0;
+let superJump=0;
+let spawnMeter=0,sceneryMeter=0;
+let nextObstacleZ=-185,nextSceneryZ=-240;
+let runCoins=0,grace=0;
+let lastTime=performance.now(),animTime=0;
+
+function updateHUD(){
+ document.getElementById("score").textContent=Math.floor(score);
+ document.getElementById("coins").textContent=coins;
+ document.getElementById("level").textContent=1+Math.floor(score/1500);
+ document.getElementById("speed").textContent=Math.round(speed*4)+" km/h";
+ document.getElementById("letters").textContent=letters.map((x,i)=>i<wordIndex?x:"_").join(" ");
+}
+
+function clearRun(){
+ for(const o of world)scene.remove(o);
+ world.length=0;obstacles.length=0;coinObjects.length=0;powerObjects.length=0;
+}
+
+function resetRun(){
+ clearRun();
+ score=0;lane=0;jumpTime=0;slideTime=0;
+ jumpDuration=1.05;jumpHeight=2.8;jumpHasSuper=false;
+ boost=0;magnet=0;shield=0;superJump=0;
+ spawnMeter=0;sceneryMeter=0;
+ nextObstacleZ=-185;nextSceneryZ=-240;
+ runCoins=0;
+ letters="SKATE".split("");wordIndex=0;
+ grace=3;speed=17;
+ extraLife=(upgrades.life||0)+(selected===5?1:0);
+ shield=selected===4?1:0;
+ player.position.set(0,0,3.5);
+ player.scale.set(1,1,1);
+ player.rotation.set(0,0,0);
+ currentZone=-1;changeZone(0);
+ for(let i=0;i<11;i++)scenery(-25-i*20,0);
+ for(let i=0;i<9;i++)spawnSet(-35-i*17);
+ nextObstacleZ=-188;nextSceneryZ=-245;
+ updateHUD();
+}
+
+function startGame(){
+ resetRun();gameOver=false;paused=false;playing=true;
+ document.getElementById("overlay").style.display="none";
+ lastTime=performance.now();
+}
+
+function mainMenu(){
+ playing=false;paused=false;
+ document.getElementById("panel").innerHTML=`
+ <h1>STREET RUSH 3D</h1><h2>THE CITY IS YOUR PLAYGROUND</h2>
+ <p>Skate through different locations, collect coins, unlock special boards and complete the Word Hunt!</p>
+ <p>Best score: ${best}</p>
+ <button onclick="startGame()">START SKATING</button>
+ <button class="dark" onclick="openShop()">SKATE SHOP & UPGRADES</button>`;
+ document.getElementById("overlay").style.display="flex";
+}
+
+function pauseGame(){
+ if(!playing)return;
+ paused=!paused;
+ if(paused){
+  document.getElementById("panel").innerHTML=`
+  <h1>PAUSED</h1><p>Your run is waiting.</p>
+  <button onclick="pauseGame()">RESUME</button>
+  <button class="dark" onclick="mainMenu()">MAIN MENU</button>`;
+  document.getElementById("overlay").style.display="flex";
+ }else{
+  document.getElementById("overlay").style.display="none";
+  lastTime=performance.now();
+ }
+}
+
+function endGame(){
+ playing=false;gameOver=true;
+ best=Math.max(best,Math.floor(score));
+ localStorage.srBest=best;
+ document.getElementById("panel").innerHTML=`
+ <h1>RUN OVER!</h1><h2>SCORE: ${Math.floor(score)}</h2>
+ <p>Coins collected: ${runCoins}<br>Best score: ${best}</p>
+ <button onclick="startGame()">PLAY AGAIN</button>
+ <button class="dark" onclick="openShop()">SKATE SHOP</button>
+ <button class="dark" onclick="mainMenu()">MAIN MENU</button>`;
+ document.getElementById("overlay").style.display="flex";
+}
+window.startGame=startGame;
+window.pauseGame=pauseGame;
+window.mainMenu=mainMenu;
+
+/* CONTROLS */
+function moveLane(d){
+ if(playing&&!paused)lane=Math.max(-1,Math.min(1,lane+d));
+}
+
+function jump(){
+ if(playing&&!paused&&jumpTime<=0&&slideTime<=0){
+  jumpHasSuper=superJump>0;
+  jumpDuration=jumpHasSuper?1.25:1.05;
+  jumpHeight=jumpHasSuper?4.1:2.8;
+  jumpTime=jumpDuration;
+  if(jumpHasSuper)showMessage("SUPER JUMP!");
+ }
+}
+
+function slide(){
+ if(playing&&!paused&&slideTime<=0&&jumpTime<=0)slideTime=.75;
+}
+
+addEventListener("keydown",e=>{
+ if(["ArrowLeft","ArrowRight","ArrowUp","ArrowDown"," "].includes(e.key))e.preventDefault();
+ if(e.key==="ArrowLeft"||e.key.toLowerCase()==="a")moveLane(-1);
+ if(e.key==="ArrowRight"||e.key.toLowerCase()==="d")moveLane(1);
+ if(e.key==="ArrowUp"||e.key.toLowerCase()==="w"||e.key===" ")jump();
+ if(e.key==="ArrowDown"||e.key.toLowerCase()==="s")slide();
+ if(e.key.toLowerCase()==="p")pauseGame();
+});
+
+let tx=0,ty=0;
+addEventListener("touchstart",e=>{
+ tx=e.changedTouches[0].clientX;ty=e.changedTouches[0].clientY;
+},{passive:true});
+addEventListener("touchend",e=>{
+ const dx=e.changedTouches[0].clientX-tx,dy=e.changedTouches[0].clientY-ty;
+ if(Math.max(Math.abs(dx),Math.abs(dy))<25)return;
+ if(Math.abs(dx)>Math.abs(dy))moveLane(dx>0?1:-1);
+ else if(dy<0)jump();
+ else slide();
+},{passive:true});
+
+/* COLLECTING ITEMS */
+function collectCoin(i){
+ const c=coinObjects[i];
+ scene.remove(c);
+ const wi=world.indexOf(c);if(wi>=0)world.splice(wi,1);
+ coinObjects.splice(i,1);
+ let amount=1;
+ if(upgrades.double>0)amount*=2;
+ if(selected===3)amount*=2;
+ coins+=amount;runCoins+=amount;score+=10;
+}
+
+function removePower(i){
+ const p=powerObjects[i];
+ scene.remove(p.g);
+ const wi=world.indexOf(p.g);if(wi>=0)world.splice(wi,1);
+ powerObjects.splice(i,1);
+}
+
+function giveWordReward(){
+ const rewards=[
+  {name:"500 BONUS COINS!",give(){coins+=500;runCoins+=500}},
+  {name:"1,000 BONUS COINS!",give(){coins+=1000;runCoins+=1000}},
+  {name:"2,000 BONUS COINS!",give(){coins+=2000;runCoins+=2000}},
+  {name:"500 BONUS SCORE!",give(){score+=500}},
+  {name:"EXTRA SHIELD!",give(){shield++}},
+  {name:"EXTRA LIFE!",give(){extraLife++}},
+  {name:"SPEED BOOST!",give(){boost=Math.max(boost,8)}},
+  {name:"COIN MAGNET!",give(){magnet=Math.max(magnet,12)}}
+ ];
+ const reward=rewards[Math.floor(Math.random()*rewards.length)];
+ reward.give();save();return reward.name;
+}
+
+function collectPower(i){
+ const p=powerObjects[i];
+
+ if(p.type==="speed"){boost=5+(upgrades.speed||0)*2;showMessage("SPEED SKATES!")}
+ if(p.type==="magnet"){
+  magnet=7+(upgrades.magnet||0)*3;
+  if(selected===2)magnet*=1.5;
+  showMessage("COIN MAGNET!");
+ }
+ if(p.type==="shield"){shield=1+(upgrades.shield||0);showMessage("SHIELD READY!")}
+ if(p.type==="superjump"){
+  superJump=10;
+  showMessage("SUPER JUMP! 10 SECONDS!");
+ }
+
+ if(p.type==="letter"){
+  const collected=nextLetter();
+  wordIndex++;score+=100;
+  if(wordIndex>=letters.length){
+   score+=1000;
+   const rewardName=giveWordReward();
+   showMessage("WORD COMPLETE! "+rewardName);
+   chooseNewWord();
+  }else{
+   showMessage("LETTER "+collected+" COLLECTED!");
+   updateLetterPowerups();
+  }
+ }
+ removePower(i);
+}
+
+/* GAME UPDATE */
+function update(dt){
+ if(!playing||paused)return;
+
+ const level=1+Math.floor(score/1500);
+ const boardSpeed=selected===1?2.5:0;
+ speed=Math.min(34,17+(level-1)*1.6+boardSpeed)+(boost>0?11:0);
+
+ if(boost>0)boost=Math.max(0,boost-dt);
+ if(magnet>0)magnet=Math.max(0,magnet-dt);
+ if(superJump>0){
+  superJump=Math.max(0,superJump-dt);
+  if(superJump===0)showMessage("SUPER JUMP EXPIRED!");
+ }
+ if(grace>0)grace=Math.max(0,grace-dt);
+
+ score+=speed*dt*.6;
+
+ player.position.x=THREE.MathUtils.lerp(player.position.x,lane*4,Math.min(1,dt*11));
+
+ if(jumpTime>0){
+  jumpTime=Math.max(0,jumpTime-dt);
+  player.position.y=Math.sin((jumpDuration-jumpTime)/jumpDuration*Math.PI)*jumpHeight;
+ }else{
+  player.position.y=0;
+  jumpHasSuper=false;
+ }
+
+ if(slideTime>0){slideTime-=dt;player.scale.y=.55}
+ else player.scale.y=1;
+
+ player.rotation.z=THREE.MathUtils.lerp(player.rotation.z,-lane*.12,dt*6);
+ animTime+=dt*speed;
+ for(let i=0;i<2;i++){
+  arms[i].rotation.x=Math.sin(animTime*.35+i*Math.PI)*.35;
+  legs[i].rotation.x=Math.sin(animTime*.45+i*
